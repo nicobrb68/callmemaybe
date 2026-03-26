@@ -1,0 +1,23 @@
+[project]
+name = "callmemaybe"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "nbarbosa", email = "nbarbosa@student.42mulhouse.fr" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "flake8>=7.3.0",
+    "mypy>=1.19.1",
+    "numpy>=2.4.2",
+    "pydantic>=2.12.5",
+    "torch>=2.10.0",
+    "transformers>=5.3.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.9.17,<0.10.0"]
+build-backend = "uv_build"
+[tool.uv]
+package = false
