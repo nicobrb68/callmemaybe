@@ -49,6 +49,17 @@ def my_encode(text: str, vocab: Dict[str, int]) -> List[int]:
     return tokens
 
 
+def decode_text(token_id: int, ia: Small_LLM_Model,
+                inverse_vocab: Dict[int, str],
+                use_homemade: bool = True) -> str:
+    """Switch between SDK decoding and homemade dictionary lookup."""
+    if use_homemade:
+        raw_text = inverse_vocab.get(token_id, "")
+        return raw_text.replace('Ġ', ' ').replace(' ', ' ')
+    else:
+        return str(ia.decode([token_id]))
+
+
 class FunctionDefinition(BaseModel):
     """Schema for function definitions from JSON."""
     name: str
@@ -204,6 +215,7 @@ def generate_constrained_json(p: TestPrompt,
                               tools_token_list: List[int],
                               functions: List[FunctionDefinition],
                               vocab: Dict[str, int],
+                              inverse_vocab: Dict[int, str],
                               ia: Small_LLM_Model) -> str:
     """Execute the finite state machine to generate constrained JSON output."""
     lbrace_id: int = vocab.get("{", 0)
@@ -362,7 +374,10 @@ def generate_constrained_json(p: TestPrompt,
 
         next_token_id = get_next_token(ia, current_tokens, allowed_tokens)
         current_tokens.append(next_token_id)
-        token_text: str = ia.decode([next_token_id])
+
+        token_text: str = decode_text(next_token_id, ia, inverse_vocab,
+                                      USE_HOMEMADE_TOKENIZER)
+
         generated_text += token_text
 
         color = COLOR_MAP.get(state, COLOR_MAP["RESET"])
@@ -430,6 +445,7 @@ def main() -> None:
     ia = Small_LLM_Model()
 
     vocab = load_vocabulary(ia.get_path_to_vocab_file())
+    inverse_vocab = {v: k for k, v in vocab.items()}
 
     prepare_tokens(functions, prompts, ia, vocab)
     tools_token_list = build_system_prompt(functions, ia, vocab)
@@ -438,7 +454,8 @@ def main() -> None:
     for p in prompts:
         print(f"\n\n--- Processing: {p.prompt} ---")
         generated_text = generate_constrained_json(p, tools_token_list,
-                                                   functions, vocab, ia)
+                                                   functions, vocab,
+                                                   inverse_vocab, ia)
 
         try:
             raw_json = json.loads(generated_text)
