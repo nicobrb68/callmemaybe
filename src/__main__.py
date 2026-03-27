@@ -7,18 +7,18 @@ from llm_sdk.llm_sdk import Small_LLM_Model
 
 
 COLOR_MAP = {
-    "START": "\033[95m",           # Violet
-    "NAME_GENERATION": "\033[92m", # Vert
-    "WRITE_PARAM": "\033[93m",     # Jaune
-    "PARAM_VALUE": "\033[97m",     # Blanc
-    "FINISH_JSON": "\033[94m",     # Bleu
-    "RESET": "\033[0m"             # Reset
+    "START": "\033[95m",            # Violet
+    "NAME_GENERATION": "\033[92m",  # Vert
+    "WRITE_PARAM": "\033[93m",      # Jaune
+    "PARAM_VALUE": "\033[97m",      # Blanc
+    "FINISH_JSON": "\033[94m",      # Bleu
+    "RESET": "\033[0m"              # Reset
 }
 
 USE_HOMEMADE_TOKENIZER = False  # Change to False for SDK
 
 
-def encode_text(text: str, ia: Small_LLM_Model, vocab: Dict[str, int], 
+def encode_text(text: str, ia: Small_LLM_Model, vocab: Dict[str, int],
                 use_homemade: bool = True) -> List[int]:
     """Switch between SDK encoding and homemade greedy encoding."""
     if use_homemade:
@@ -30,7 +30,7 @@ def encode_text(text: str, ia: Small_LLM_Model, vocab: Dict[str, int],
 
 def my_encode(text: str, vocab: Dict[str, int]) -> List[int]:
     """
-    Goal: Transform a string into a list of token IDs using the longest-match logic.
+    Transform a string into a list of token IDs using longest-match logic.
     """
     tokens = []
     start = 0
@@ -112,16 +112,19 @@ def prepare_tokens(functions: List[FunctionDefinition],
                    prompts: List[TestPrompt],
                    ia: Small_LLM_Model,
                    vocab: Dict[str, int]) -> None:
-    """Pre-compute and store token IDs for function names, parameters, and prompts."""
+    """Pre-compute store token IDs for function names, parameters, prompts."""
     for fn in functions:
-        fn.name_tokens = encode_text(fn.name, ia, vocab, USE_HOMEMADE_TOKENIZER)
+        fn.name_tokens = encode_text(fn.name, ia,
+                                     vocab, USE_HOMEMADE_TOKENIZER)
 
         for p_name in fn.parameters.keys():
-            fn.param_tokens[p_name] = encode_text(p_name, ia, vocab, USE_HOMEMADE_TOKENIZER)
+            fn.param_tokens[p_name] = encode_text(p_name, ia, vocab,
+                                                  USE_HOMEMADE_TOKENIZER)
 
     for p in prompts:
         safe_prompt = json.dumps(p.prompt)[1:-1]
-        p.encoded_tokens = encode_text(safe_prompt, ia, vocab, USE_HOMEMADE_TOKENIZER)
+        p.encoded_tokens = encode_text(safe_prompt, ia, vocab,
+                                       USE_HOMEMADE_TOKENIZER)
 
 
 def build_system_prompt(functions: List[FunctionDefinition],
@@ -132,13 +135,15 @@ def build_system_prompt(functions: List[FunctionDefinition],
         "You are a function-calling assistant.\n"
         "Given a user request, identify the correct function and extract ONLY "
         "the argument values from the request.\n"
-        "Do NOT copy the full sentence as a value. Extract only the relevant part.\n"
+        "Do NOT copy the full sentence as a value."
+        "Extract only the relevant part.\n"
         "Available functions:\n"
     )
     for fn in functions:
         args_keys = list(fn.parameters.keys())
         args_str = ", ".join(args_keys)
-        tools_description += f"- {fn.name}: {fn.description} (Required args: {args_str})\n"
+        tools_description += (f"- {fn.name}: {fn.description}"
+                              f"(Required args: {args_str})\n")
 
     return encode_text(tools_description, ia, vocab, USE_HOMEMADE_TOKENIZER)
 
@@ -146,7 +151,7 @@ def build_system_prompt(functions: List[FunctionDefinition],
 def get_next_token(ia: Small_LLM_Model,
                    current_tokens: List[int],
                    allowed_tokens: List[int]) -> int:
-    """Determine the next token ID based on allowed constraints and model logits."""
+    """Determine the next token ID based on allowed model logits."""
     if len(allowed_tokens) == 1:
         return allowed_tokens[0]
 
@@ -154,7 +159,7 @@ def get_next_token(ia: Small_LLM_Model,
     logits: np.ndarray = np.array(raw_logits)
     if logits.ndim > 1:
         logits = logits[-1]
-    
+
     if len(allowed_tokens) == 0:
         return int(np.argmax(logits))
     return apply_constrained_mask(logits, allowed_tokens)
@@ -165,8 +170,9 @@ def analyze_param_value_token(token_text: str,
                               nesting_depth: int,
                               escape_next: bool,
                               param_idx: int,
-                              target_params: List[str]) -> Tuple[str, bool, int, bool, int]:
-    """Analyze the generated token text to track JSON depth and state transitions."""
+                              target_params:
+                              List[str]) -> Tuple[str, bool, int, bool, int]:
+    """Analyze the generated token text to track JSON, state transitions."""
     state = "PARAM_VALUE"
     for char in token_text:
         if escape_next:
@@ -211,8 +217,9 @@ def generate_constrained_json(p: TestPrompt,
         f"\nExtract only the argument values, not the full sentence."
         f"\nResult: "
     )
-    
-    q_token_list = encode_text(question_part, ia, vocab, USE_HOMEMADE_TOKENIZER)
+
+    q_token_list = encode_text(question_part, ia, vocab,
+                               USE_HOMEMADE_TOKENIZER)
 
     current_tokens: List[int] = tools_token_list + q_token_list
     generated_text: str = ""
@@ -357,13 +364,15 @@ def generate_constrained_json(p: TestPrompt,
         current_tokens.append(next_token_id)
         token_text: str = ia.decode([next_token_id])
         generated_text += token_text
-        
+
         color = COLOR_MAP.get(state, COLOR_MAP["RESET"])
         print(f"{color}{token_text}\033[0m", end="", flush=True)
 
         if state == "PARAM_VALUE":
-            new_state, in_string, nesting_depth, escape_next, param_idx = analyze_param_value_token(
-                token_text, in_string, nesting_depth, escape_next, param_idx, target_params
+            (new_state, in_string, nesting_depth,
+             escape_next, param_idx) = analyze_param_value_token(
+                token_text, in_string, nesting_depth, escape_next,
+                param_idx, target_params
             )
             state = new_state
 
@@ -373,12 +382,13 @@ def generate_constrained_json(p: TestPrompt,
     return generated_text
 
 
-def coerce_json_types(raw_json: Dict[str, Any], functions: List[FunctionDefinition]) -> Dict[str, Any]:
-    """Force the correct Python types based on the function's schema definition."""
+def coerce_json_types(raw_json: Dict[str, Any],
+                      functions: List[FunctionDefinition]) -> Dict[str, Any]:
+    """Force correct Python types based on the function definition."""
     fn_name = raw_json.get("name")
     params = raw_json.get("parameters", {})
     selected_fn = next((f for f in functions if f.name == fn_name), None)
-    
+
     if selected_fn:
         for p_name, p_schema in selected_fn.parameters.items():
             if p_name in params:
@@ -405,31 +415,30 @@ def save_results(results: List[Dict[str, Any]], output_path: str) -> None:
 def main() -> None:
     """Main execution flow for constrained decoding."""
     paths = parse_arguments()
-    functions: List[FunctionDefinition] = load_json_data(paths["--functions_definition"], FunctionDefinition)
+    functions: List[FunctionDefinition] = (
+        load_json_data(paths["--functions_definition"], FunctionDefinition))
     prompts: List[TestPrompt] = load_json_data(paths["--input"], TestPrompt)
-    
+
     if not functions or not prompts:
         print("Fatal Error: Could not load required input data. "
               "Check if JSON files exist and are valid.")
         sys.exit(1)
-        
+
     print(f"Number of function loaded: {len(functions)}")
     print(f"Number of questions loaded: {len(prompts)}")
 
     ia = Small_LLM_Model()
-    
-    # 1. On charge le vocabulaire EN PREMIER pour pouvoir l'utiliser dans prepare_tokens
+
     vocab = load_vocabulary(ia.get_path_to_vocab_file())
-    
-    # 2. On passe le vocabulaire aux fonctions qui en ont besoin
+
     prepare_tokens(functions, prompts, ia, vocab)
     tools_token_list = build_system_prompt(functions, ia, vocab)
-
     results: List[Dict[str, Any]] = []
 
     for p in prompts:
         print(f"\n\n--- Processing: {p.prompt} ---")
-        generated_text = generate_constrained_json(p, tools_token_list, functions, vocab, ia)
+        generated_text = generate_constrained_json(p, tools_token_list,
+                                                   functions, vocab, ia)
 
         try:
             raw_json = json.loads(generated_text)
